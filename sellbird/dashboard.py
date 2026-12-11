@@ -323,7 +323,8 @@ async def get_setup_status():
 
     # 4. Email verification (needed for addresses to be sendable, not 'guess')
     from sellbird import recommended
-    verifier_set = _has("REOON_API_KEY") or _has("ZEROBOUNCE_API_KEY") or _has("HUNTER_API_KEY")
+    verifier_set = (_has("REOON_API_KEY") or _has("ZEROBOUNCE_API_KEY") or _has("HUNTER_API_KEY")
+                    or _has("REACHER_URL"))
     checks.append({
         "id": "verifier", "label": "Add a key for checking addresses",
         "done": verifier_set,

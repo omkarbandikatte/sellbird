@@ -558,6 +558,47 @@ async def verify_reoon(email: str, api_key: str) -> Optional[dict]:
     return {"status": status, "catch_all": is_catch_all}
 
 
+REACHER_TIMEOUT = 90.0   # a Reacher check talks to the recipient's mail server
+
+
+async def verify_reacher(email: str, base_url: str, secret: str = "") -> Optional[dict]:
+    """A self-hosted Reacher (reacherhq/backend): free and unlimited, run on
+    any machine whose network allows outbound port 25.
+
+    Reacher's is_reachable is safe / risky / invalid / unknown. "safe" is
+    deliverable and "invalid" is not. "risky" counts only when the domain is
+    a catch-all (full inboxes, role accounts and the like are left to the
+    next verifier). Returns None when Reacher can't be reached.
+    """
+    url = base_url.rstrip("/") + "/v0/check_email"
+    headers = {"x-reacher-secret": secret} if secret else {}
+    try:
+        async with httpx.AsyncClient(timeout=REACHER_TIMEOUT) as client:
+            resp = await client.post(url, json={"to_email": email}, headers=headers)
+    except httpx.HTTPError as e:
+        logger.debug(f"Reacher request failed for {email}: {_redact(e, secret) if secret else e}")
+        return None
+    if resp.status_code != 200:
+        logger.debug(f"Reacher answered {resp.status_code} for {email}")
+        return None
+    try:
+        data = resp.json()
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    reach = str(data.get("is_reachable") or "").lower()
+    smtp = data.get("smtp") if isinstance(data.get("smtp"), dict) else {}
+    catch_all = smtp.get("is_catch_all") is True
+    if reach == "safe":
+        return {"status": "valid", "catch_all": False}
+    if reach == "invalid":
+        return {"status": "invalid", "catch_all": False}
+    if reach == "risky" and catch_all:
+        return {"status": "catch_all", "catch_all": True}
+    return {"status": "unknown", "catch_all": catch_all}
+
+
 async def verify_zerobounce(email: str, api_key: str) -> Optional[dict]:
     """ZeroBounce — its 2026 engine is the reliable one for M365/Workspace catch-alls."""
     try:
@@ -673,9 +714,22 @@ async def _verify_candidate(email: str, mx_type: str, env) -> tuple[Optional[str
     """
     reoon_key = getattr(env, "reoon_api_key", "") if env else ""
     zerobounce_key = getattr(env, "zerobounce_api_key", "") if env else ""
+    reacher_url = getattr(env, "reacher_url", "") if env else ""
+    reacher_secret = getattr(env, "reacher_secret", "") if env else ""
     hunter_key = _hunter_api_key()
 
     catch_all_seen = False
+
+    # A self-hosted Reacher costs nothing per check, so it goes first; an
+    # inconclusive answer falls through to the keyed verifiers below.
+    if reacher_url:
+        verdict = await verify_reacher(email, reacher_url, reacher_secret)
+        if verdict:
+            if verdict.get("catch_all"):
+                catch_all_seen = True
+            status = _status_from_verdict(verdict)
+            if status is not None:
+                return status, catch_all_seen
 
     # Big providers: ZeroBounce first (its engine cracks their catch-alls),
     # then Reoon, then Hunter. SMTP is useless/misleading here.
