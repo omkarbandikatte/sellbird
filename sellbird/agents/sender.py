@@ -32,7 +32,7 @@ from sellbird.integrations.precleared import (
     UNKNOWN_ATTEMPTS, UNKNOWN_RETRY_AFTER, PreclearedClient, clear_hold, record_hold,
 )
 from sellbird.integrations.signature import signature_problem
-from sellbird.email_style import style_problems
+from sellbird.email_style import style_problems, with_reply_signature
 from sellbird.mailboxes import Inboxes, load_inboxes
 from sellbird.sending_mode import SIGNATURE_HOLD_PREFIX, sync_sending_mode
 from sellbird.state import (
@@ -753,10 +753,11 @@ class Sender:
         return body.rstrip() + "\n\n" + footer
 
     def _outgoing_body(self, item: dict) -> str:
-        """The exact body that goes out: cold email gets the footer, replies don't."""
+        """The exact body that goes out: cold email gets the footer; a reply
+        gets the sign-off and signature.reply_lines when they're set."""
         if item["kind"] == "sequence":
             return self._with_footer(item["body"])
-        return item["body"]
+        return with_reply_signature(item["body"], self.config)
 
     async def _follow_up_order(self, item: dict, prospect=None) -> str | tuple[str, str] | None:
         """For a follow-up: "wait" until the email before it went out and its

@@ -18,7 +18,7 @@ from sellbird.brain import Brain
 from sellbird.config import EmailRulesError, SellbirdConfig, compliance_of, load_email_rules
 from sellbird.email_style import (
     BREAKUP_MAX_WORDS, FIRST_EMAIL_MAX_WORDS, FOLLOW_UP_MAX_WORDS,
-    style_problems, tidy, with_sign_off,
+    sign_off_line, style_problems, tidy, with_sign_off,
 )
 from sellbird.humanize import humanize, humanizer_enabled
 from sellbird.integrations.mail_provider import NATIVE_PROVIDERS
@@ -801,7 +801,8 @@ Return ONLY a JSON array of {length} item{"" if length == 1 else "s"} (no markdo
         def finish(d: dict) -> dict:
             body = tidy(str(d.get("body") or ""))
             if shape:
-                body = with_sign_off(body, self.config.persona.name)
+                body = with_sign_off(body, self.config.persona.name,
+                                     line=sign_off_line(self.config))
             return {**d, "subject": tidy(str(d.get("subject") or "")), "body": body}
 
         def problems(d: dict) -> list[str]:
@@ -828,7 +829,7 @@ Return ONLY a JSON array of {length} item{"" if length == 1 else "s"} (no markdo
         body = draft["body"]
         if shape:
             # The sign-off is Sellbird's; the model never sees or writes it.
-            first = (self.config.persona.name or "").strip().split(" ")[0]
+            first = sign_off_line(self.config)
             if first and body.endswith("\n\n" + first):
                 body = body[: -len(first) - 2].rstrip()
         payload = {"subject": draft["subject"], "body": body}

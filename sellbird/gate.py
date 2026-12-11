@@ -30,6 +30,8 @@ BANNED_PHRASES = (
 MAX_SUBJECT_LEN = 90
 MAX_BODY_WORDS = 220        # hard ceiling; sequences aim far lower
 MAX_LINKS = 1
+# A reply goes to someone who wrote to you; it may carry a website and a profile.
+MAX_REPLY_LINKS = 2
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 MERGE_TAG_RE = re.compile(r"\{\{\s*\w+\s*\}\}|\{\s*\w+\s*\}(?!\})")
@@ -230,8 +232,9 @@ def pre_send_check(
 
     # Link budget: cold email with links goes to spam
     links = URL_RE.findall(body)
-    if len(links) > MAX_LINKS:
-        reasons.append(f"too many links ({len(links)} > {MAX_LINKS})")
+    limit = MAX_REPLY_LINKS if kind == "reply" else MAX_LINKS
+    if len(links) > limit:
+        reasons.append(f"too many links ({len(links)} > {limit})")
 
     if kind == "sequence" and postal_address.strip() and postal_address.strip() not in body:
         reasons.append("postal address footer missing")
@@ -375,6 +378,16 @@ def allowed_link_domains(config) -> set[str]:
     return {d for d in out if d}
 
 
+def signature_links(config) -> set[str]:
+    """The exact links in channels.email.signature.reply_lines (host + path):
+    yours to send, but only those pages, since linkedin.com is everyone's."""
+    sig = getattr(getattr(getattr(config, "channels", None), "email", None), "signature", None)
+    out = set()
+    for entry in getattr(sig, "reply_lines", None) or []:
+        out.update(link.rstrip("/") for _, link in find_links(str(entry)))
+    return out
+
+
 def _is_ours(host: str, allowed: set[str]) -> bool:
     return any(host == d or host.endswith("." + d) for d in allowed)
 
@@ -503,9 +516,11 @@ def autopilot_review(subject: str, body: str, config, root=None, recipient: str 
     if "@" in (recipient or ""):
         allowed.add(_host(recipient.rsplit("@", 1)[1]))
     prefix = _booking_prefix(config)
+    signed = signature_links(config)
     foreign = list(dict.fromkeys(
         _shown(host, link, prefix) for host, link in find_links(text)
-        if not _is_ours(host, allowed) and not _is_booking_page(link, prefix)))
+        if not _is_ours(host, allowed) and not _is_booking_page(link, prefix)
+        and link.rstrip("/") not in signed))
     if foreign:
         reasons.append(
             f"links to {', '.join(foreign[:3])}, not one of your domains "

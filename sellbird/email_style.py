@@ -193,22 +193,55 @@ _SIGN_OFF_RE = re.compile(
     re.IGNORECASE)
 
 
-def with_sign_off(body: str, name: str) -> str:
-    """``body`` ending in the sender's first name on its own line, and no
-    other sign-off.
+def sign_off_line(config) -> str:
+    """The last line of every email: channels.email.signature.sign_off, else
+    the sender's first name ("" when there's neither)."""
+    sig = getattr(getattr(getattr(config, "channels", None), "email", None), "signature", None)
+    custom = (getattr(sig, "sign_off", "") or "").strip()
+    if custom:
+        return custom
+    name = (getattr(getattr(config, "persona", None), "name", "") or "").strip()
+    return name.split(" ")[0] if name else ""
+
+
+def with_reply_signature(body: str, config) -> str:
+    """A reply as it leaves: the sign-off line, then signature.reply_lines.
+    Only when either is configured (a reply is otherwise sent as written);
+    not added again when the body already ends with them."""
+    sig = getattr(getattr(getattr(config, "channels", None), "email", None), "signature", None)
+    custom = (getattr(sig, "sign_off", "") or "").strip()
+    extra = [l for l in (getattr(sig, "reply_lines", None) or []) if l.strip()]
+    if not custom and not extra:
+        return body
+    tail = "\n".join(extra)
+    text = (body or "").rstrip()
+    if tail and text.endswith(tail):
+        text = text[: -len(tail)].rstrip()
+    name = (getattr(getattr(config, "persona", None), "name", "") or "")
+    signed = with_sign_off(text, name, line=custom)
+    return signed + ("\n" + tail if tail else "")
+
+
+def with_sign_off(body: str, name: str, line: str = "") -> str:
+    """``body`` ending in the sender's first name on its own line (or
+    ``line`` in its place: signature.sign_off), and no other sign-off.
 
     Models sign off three different ways in ten emails ("Best,", "Thanks,",
     none at all); one plain name under every email reads like a person who
     writes a lot of email. An empty ``name`` leaves the body as it is."""
     first = (name or "").strip().split(" ")[0] if (name or "").strip() else ""
-    if not first:
+    line = (line or "").strip()
+    if not first and not line:
         return body
+    if not first:
+        first = line.split(" ")[0].rstrip(",")
     full = (name or "").strip().lower()
     lines = (body or "").rstrip().split("\n")
     while lines:
         last = lines[-1].strip().lstrip("-~ ").strip()
         low = last.lower().rstrip(",.")
-        if not last or _SIGN_OFF_RE.match(last) or low in (first.lower(), full):
+        if not last or _SIGN_OFF_RE.match(last) or low in (first.lower(), full) \
+                or (line and low == line.lower().rstrip(",.")):
             lines.pop()
             continue
         m = re.match(r"^(.*?)[,.]?\s+(?:-\s*)?" + re.escape(first) + r"\.?$", last, re.IGNORECASE)
@@ -216,4 +249,4 @@ def with_sign_off(body: str, name: str) -> str:
             lines.pop()
             continue
         break
-    return "\n".join(lines).rstrip() + "\n\n" + first
+    return "\n".join(lines).rstrip() + "\n\n" + (line or first)

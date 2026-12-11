@@ -214,12 +214,21 @@ def operator_timezone(config) -> str:
 
 
 class SignatureConfig(BaseModel):
-    """A logo under every email (see sellbird/integrations/signature.py).
+    """A logo under every email (see sellbird/integrations/signature.py),
+    and the plain-text lines that end it.
 
-    Empty ``logo``: no signature, and email goes out as plain text, as
-    before. Gmail, Microsoft and SMTP only.
+    Empty ``logo``: no logo, and email goes out as plain text, as before.
+    Gmail, Microsoft and SMTP only.
+
+    ``sign_off`` replaces the sender's first name as the last line of every
+    email ("Sam, Acme Ltd"); it can't hold a link, since cold email allows
+    one and that belongs to the email. ``reply_lines`` go under replies only
+    (a website, a LinkedIn page), added at send time; their domains count as
+    yours. Both empty: as before, emails end with the first name.
     """
 
+    sign_off: str = ""
+    reply_lines: list[str] = []
     logo: str = ""            # PNG, JPEG or GIF; relative to the project folder, or absolute
     width: int = 120          # display width in pixels
     alt: str = ""             # shown when images are off; empty → persona.company
@@ -237,6 +246,25 @@ class SignatureConfig(BaseModel):
         if not 16 <= v <= 600:
             raise ValueError("signature.width must be between 16 and 600 pixels.")
         return v
+
+    @field_validator("sign_off", mode="before")
+    @classmethod
+    def _plain_sign_off(cls, v) -> str:
+        v = " ".join(("" if v is None else str(v)).split())
+        low = v.lower()
+        if any(bit in low for bit in ("http", "www.", "@")) or re.search(r"\b[\w-]+\.(?:com|app|io|co|net|org|in)\b", low):
+            raise ValueError("signature.sign_off can't contain a link or an address: "
+                             "put links in signature.reply_lines.")
+        return v
+
+    @field_validator("reply_lines", mode="before")
+    @classmethod
+    def _clean_reply_lines(cls, v) -> list[str]:
+        if v is None:
+            return []
+        if isinstance(v, str):
+            v = [v]
+        return [" ".join(str(line).split()) for line in v if str(line or "").strip()]
 
     @field_validator("link")
     @classmethod
