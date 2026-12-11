@@ -77,7 +77,7 @@ python -m playwright install chromium
 
 ### Step 2: API Keys (`.env`)
 
-Sellbird needs an **email provider** (to send + read replies) and, strongly recommended, an **email verifier**. Pick one provider:
+Sellbird needs an **email provider** (to send + read replies) and, strongly recommended, an **email verifier**. Pick one provider (a Zoho Mail mailbox works too, free plan included: see `docs/zoho.md`):
 
 ```
 # --- Email provider: choose ONE, set channels.email.provider to match ---

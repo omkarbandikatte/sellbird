@@ -8,6 +8,8 @@ thread. Two native providers ship:
   most deliverable way to send <50 cold emails/day).
 - ``microsoft`` — a Microsoft 365 / Outlook mailbox via Microsoft Graph
   (OAuth; Exchange Online no longer accepts passwords over IMAP).
+- ``zoho``   — a Zoho Mail mailbox via its REST API (works on Zoho's free
+  plan, which has no IMAP or SMTP).
 - ``smtp``   — any mailbox that speaks SMTP + IMAP (AgentMail, Fastmail,
   a Workspace app-mailbox, self-hosted). Configuration via .env.
 
@@ -24,7 +26,7 @@ from typing import Protocol
 
 logger = logging.getLogger("sellbird.mail")
 
-NATIVE_PROVIDERS = ("gmail", "smtp", "microsoft")
+NATIVE_PROVIDERS = ("gmail", "smtp", "microsoft", "zoho")
 
 
 @dataclass
@@ -233,4 +235,7 @@ def get_mail_provider(config, env) -> MailProvider | None:
     if provider == "microsoft":
         from sellbird.integrations.microsoft import MicrosoftProvider
         return MicrosoftProvider(config, env)
+    if provider == "zoho":
+        from sellbird.integrations.zoho import ZohoProvider
+        return ZohoProvider(config, env)
     return None

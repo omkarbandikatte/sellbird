@@ -531,6 +531,30 @@ def cmd_microsoft(args):
         asyncio.run(_test())
 
 
+def cmd_zoho(args):
+    """Zoho Mail provider utilities (auth / test)."""
+    from sellbird.config import load_env
+
+    env = load_env()
+    if args.zoho_action == "auth":
+        from sellbird.integrations.zoho import run_auth_flow
+        # Which account signed in is checked on every send and read
+        # (persona.email), as for Gmail and Microsoft.
+        ok = run_auth_flow(env.zoho_client_id, env.zoho_client_secret, env.zoho_region)
+        sys.exit(0 if ok else 1)
+
+    if args.zoho_action == "test":
+        from sellbird.config import load_config
+        from sellbird.integrations.zoho import ZohoProvider
+
+        async def _test():
+            provider = ZohoProvider(load_config(), env)
+            ok, detail = await provider.test_connection()
+            print(f"\n  {'✓' if ok else '✗'} {detail}\n")
+            sys.exit(0 if ok else 1)
+        asyncio.run(_test())
+
+
 def cmd_outbox(args):
     """Review and approve queued outgoing emails."""
     from sellbird.state import StateManager
@@ -1419,6 +1443,12 @@ def main():
     sub.add_argument("microsoft_action", choices=["auth", "test"],
                      help="auth: one-time sign-in; test: verify connection")
     sub.set_defaults(func=cmd_microsoft)
+
+    # sellbird zoho auth|test
+    sub = subparsers.add_parser("zoho", help="Zoho Mail provider setup")
+    sub.add_argument("zoho_action", choices=["auth", "test"],
+                     help="auth: one-time Self Client sign-in; test: verify connection")
+    sub.set_defaults(func=cmd_zoho)
 
     # sellbird outbox
     sub = subparsers.add_parser("outbox", help="Review/approve queued emails")

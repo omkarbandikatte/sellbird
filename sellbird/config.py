@@ -257,8 +257,9 @@ class SignatureConfig(BaseModel):
 class EmailChannelConfig(BaseModel):
     enabled: bool = True
     # "instantly" (legacy), "gmail" (Gmail/Workspace via API — recommended),
-    # "microsoft" (Microsoft 365 / Outlook via Graph), or "smtp" (any
-    # SMTP+IMAP mailbox: AgentMail, Fastmail, ...)
+    # "microsoft" (Microsoft 365 / Outlook via Graph), "zoho" (Zoho Mail via
+    # its REST API, free plan included), or "smtp" (any SMTP+IMAP mailbox:
+    # AgentMail, Fastmail, ...)
     provider: str = "instantly"
     max_daily_sends: int = 50
     # Each extra sending inbox's daily cold-email cap (sellbird inboxes),
@@ -360,7 +361,7 @@ def sending_notice(config) -> str:
         "Instantly sending is held: channels.email.require_approval is true, and "
         "Instantly has no approval queue. Campaigns stay as drafts and replies go to "
         "a human (dashboard Activity tab). Set require_approval: false to let Instantly "
-        "send automatically, or switch to gmail, microsoft or smtp to approve each email."
+        "send automatically, or switch to gmail, microsoft, zoho or smtp to approve each email."
     )
 
 
@@ -952,6 +953,10 @@ class EnvConfig(BaseModel):
     # Microsoft 365 (channels.email.provider: microsoft)
     m365_client_id: str = ""
     m365_tenant_id: str = ""
+    # Zoho Mail (channels.email.provider: zoho)
+    zoho_client_id: str = ""
+    zoho_client_secret: str = ""
+    zoho_region: str = "com"
     # Optional: only used when compliance.precleared.enabled is true.
     precleared_api_key: str = ""
 
@@ -1096,6 +1101,9 @@ def load_env() -> EnvConfig:
         imap_password=os.getenv("IMAP_PASSWORD", "").strip(),
         m365_client_id=os.getenv("M365_CLIENT_ID", "").strip(),
         m365_tenant_id=os.getenv("M365_TENANT_ID", "").strip(),
+        zoho_client_id=os.getenv("ZOHO_CLIENT_ID", "").strip(),
+        zoho_client_secret=os.getenv("ZOHO_CLIENT_SECRET", "").strip(),
+        zoho_region=os.getenv("ZOHO_REGION", "").strip() or "com",
         precleared_api_key=os.getenv("PRECLEARED_API_KEY", "").strip(),
     )
     return env

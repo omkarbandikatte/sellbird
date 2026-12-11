@@ -53,6 +53,8 @@ def held_message(hold: dict, waiting: int) -> tuple[str, str]:
             fix = "Run `sellbird gmail auth` to sign in again."
         elif "sellbird microsoft auth" in low:
             fix = "Run `sellbird microsoft auth` to sign in again."
+        elif "sellbird zoho auth" in low:
+            fix = "Run `sellbird zoho auth` in your own terminal to sign in again."
         elif "imap login" in low and ("app password" in low or "invalid credentials" in low):
             fix = ("Make an app password for that inbox and connect it again "
                    "(`sellbird inboxes connect`), or remove the inbox if Sellbird shouldn't read it.")
